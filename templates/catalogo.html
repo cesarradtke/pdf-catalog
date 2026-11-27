@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Catálogo de documentos em PDF.">
+  <title>{{ title }}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --text: #171717;
+      --muted: #626262;
+      --border: #dedede;
+      --green: #00832b;
+      --green-soft: #e0f2e5;
+      --pdf: #ff4148;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fff; color: var(--text); }
+    .page { width: min(1280px, calc(100% - 32px)); margin: 24px auto 48px; }
+    .catalog { border: 2px solid var(--border); border-radius: 22px; padding: 28px 24px 0; }
+    .catalog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 36px; border-bottom: 1px solid #e7e7e7; }
+    h1 { margin: 0; font-size: clamp(1.45rem, 2.5vw, 2rem); line-height: 1.2; font-weight: 700; }
+    .count { flex: 0 0 auto; padding: 7px 14px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 1.25rem; white-space: nowrap; }
+    .document { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 20px; align-items: center; padding: 40px 8px 26px; }
+    .document + .document { border-top: 1px solid #ededed; }
+    .pdf-icon { width: 32px; height: 40px; margin: 0 auto; display: flex; align-items: center; justify-content: center; border-radius: 5px; background: var(--pdf); color: white; font-size: 10px; font-weight: 700; position: relative; }
+    .pdf-icon::after { content: ""; position: absolute; right: 0; top: 0; border-top: 9px solid white; border-left: 9px solid rgba(0,0,0,.13); }
+    .document-title { margin: 0 0 16px; font-size: clamp(1.15rem, 2.3vw, 1.9rem); line-height: 1.3; font-weight: 700; }
+    .document-ementa { margin: 0 0 12px; color: var(--muted); font-size: clamp(1rem, 2vw, 1.7rem); line-height: 1.45; }
+    .document-link { color: #00752b; font-size: clamp(.95rem, 1.7vw, 1.45rem); text-decoration: none; }
+    .document-link:hover, .document-link:focus { text-decoration: underline; }
+    .document-filename { margin-top: 10px; color: #777; font-size: .82rem; overflow-wrap: anywhere; }
+    .pending { margin: 12px 0; color: #8a5700; font-size: .95rem; }
+    .empty { padding: 48px 12px; text-align: center; color: var(--muted); }
+    .footer { margin-top: 18px; color: #777; font-size: .8rem; text-align: right; }
+    .search { width: 100%; margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 1rem; }
+    .no-results { display: none; padding: 24px; text-align: center; color: var(--muted); }
+    @media (max-width: 600px) {
+      .page { width: min(100% - 20px, 1280px); margin-top: 12px; }
+      .catalog { padding: 20px 14px 0; border-radius: 16px; }
+      .catalog-header { align-items: flex-start; padding-bottom: 22px; }
+      .count { font-size: .9rem; padding: 6px 9px; }
+      .document { grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 26px 0 22px; }
+      .pdf-icon { transform: scale(.85); }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <input id="search" class="search" type="search"
+           placeholder="Pesquisar por número, ano ou ementa..." aria-label="Pesquisar documentos">
+
+    <section class="catalog" aria-label="{{ title }}">
+      <header class="catalog-header">
+        <h1>{{ title }}</h1>
+        <span class="count">{{ total }} documento{% if total != 1 %}s{% endif %}</span>
+      </header>
+
+      {% if total == 0 %}
+        <div class="empty">Nenhum PDF encontrado. Verifique o ID e as permissões da pasta do Google Drive.</div>
+      {% else %}
+        <div id="document-list">
+          {% for doc in documents %}
+            <article class="document" data-search="{{ ((doc.title or '') ~ ' ' ~ (doc.ementa or '') ~ ' ' ~ doc.filename)|lower }}">
+              <div class="pdf-icon" aria-hidden="true">PDF</div>
+              <div>
+                <h2 class="document-title">{{ doc.title or doc.filename }}</h2>
+                {% if doc.ementa %}
+                  <p class="document-ementa">{{ doc.ementa }}</p>
+                {% else %}
+                  <p class="pending">Ementa não identificada na primeira página.</p>
+                {% endif %}
+                {% if doc.status != "ok" and doc.error %}
+                  <p class="pending">{{ doc.error }}</p>
+                {% endif %}
+                <a class="document-link" href="{{ doc.url }}" target="_blank" rel="noopener noreferrer">
+                  Visualizar documento PDF ↗
+                </a>
+                <div class="document-filename">{{ doc.filename }}</div>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+        <div id="no-results" class="no-results">Nenhum documento corresponde à pesquisa.</div>
+      {% endif %}
+    </section>
+
+    <footer class="footer">Atualizado em {{ generated_at }} · {{ successful }} identificado(s){% if pending %} · {{ pending }} pendência(s){% endif %}</footer>
+  </main>
+
+  <script>
+    (() => {
+      const input = document.getElementById("search");
+      if (!input) return;
+      const documents = [...document.querySelectorAll(".document")];
+      const noResults = document.getElementById("no-results");
+      const normalize = value => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      input.addEventListener("input", () => {
+        const query = normalize(input.value.trim());
+        let visible = 0;
+        documents.forEach(doc => {
+          const matches = normalize(doc.dataset.search || "").includes(query);
+          doc.hidden = !matches;
+          if (matches) visible++;
+        });
+        if (noResults) noResults.style.display = visible ? "none" : "block";
+      });
+    })();
+  </script>
+</body>
+</html>
